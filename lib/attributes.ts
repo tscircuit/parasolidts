@@ -254,37 +254,4 @@ export class PointerListBlock extends VariableEntity {
   }
 }
 
-/** Read a native standard RGB attribute attached directly to an entity. */
-export function getEntityColor(
-  repository: { get(id: number): Entity | undefined },
-  entity: Entity,
-): [number, number, number] | undefined {
-  const annotation = entity
-    .getFields()
-    .find((value) => value.name === "annotations")?.value
-  let id = annotation instanceof EntityReference ? annotation.id : 0
-  const visited = new Set<number>()
-  while (id && !visited.has(id)) {
-    visited.add(id)
-    const attribute = repository.get(id)
-    if (!(attribute instanceof Attribute)) return undefined
-    const definition = attribute.definitionRef?.resolve(repository)
-    const identifier = definition?.identifierRef?.resolve(repository).value
-    if (
-      (identifier === "SDL/TYSA_COLOUR" && definition?.kindId === 8001) ||
-      (identifier === "SDL/TYSA_COLOUR_2" && definition?.kindId === 8040)
-    ) {
-      const values = attribute.valueArrays[0]?.resolve(repository)
-      if (
-        values instanceof RealArray &&
-        values.values.length === 3 &&
-        values.values.every(
-          (value) => typeof value === "number" && value >= 0 && value <= 1,
-        )
-      )
-        return values.values as [number, number, number]
-    }
-    id = attribute.nextAnnotation?.id ?? 0
-  }
-  return undefined
-}
+export { getEntityColor } from "./getEntityColor"
