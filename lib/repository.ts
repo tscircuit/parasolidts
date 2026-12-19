@@ -60,12 +60,19 @@ export class Repository {
   add<T extends Entity>(entity: T): EntityReference<T> {
     if (entity instanceof UnknownEntity)
       throw new Error("Use parser preservation for unknown stream data")
-    if (entity.id === 0)
-      entity.id = Math.max(0, ...this.records.map((record) => record.id)) + 1
-    if (!Number.isSafeInteger(entity.id) || entity.id <= 0)
+    let id = entity.id
+    if (id === 0) {
+      let maxId = 0
+      for (const record of this.records) {
+        if (Number.isSafeInteger(record.id) && record.id > maxId)
+          maxId = record.id
+      }
+      id = maxId + 1
+    }
+    if (!Number.isSafeInteger(id) || id <= 0)
       throw new Error("Entity IDs must be positive integers")
-    if (this.get(entity.id))
-      throw new Error(`Duplicate Parasolid entity ID ${entity.id}`)
+    if (this.get(id)) throw new Error(`Duplicate Parasolid entity ID ${id}`)
+    entity.id = id
     this.records.push(entity)
     return new EntityReference<T>(entity.id)
   }

@@ -32,10 +32,9 @@ export function parseRepository(source: string): Repository {
     throw new Error("Expected Parasolid X_T text stream (T header)")
   const modellerVersion = reader.string()
   const schema = reader.string()
-  const repository = new Repository({
-    header: new TransmitHeader({ commonHeader, modellerVersion, schema }),
-  })
+  const header = new TransmitHeader({ commonHeader, modellerVersion, schema })
   if (schema !== SUPPORTED_SCHEMA) {
+    const repository = new Repository({ header })
     repository.preserveSource(
       source,
       new UnknownEntity(
@@ -45,8 +44,9 @@ export function parseRepository(source: string): Repository {
     )
     return repository
   }
-  repository.header.userFieldSize = reader.integer()
-  if (repository.header.userFieldSize !== 0) {
+  header.userFieldSize = reader.integer()
+  if (header.userFieldSize !== 0) {
+    const repository = new Repository({ header })
     repository.preserveSource(
       source,
       new UnknownEntity(
@@ -56,12 +56,15 @@ export function parseRepository(source: string): Repository {
     )
     return repository
   }
+  const entities: Entity[] = []
+  const seenIds = new Set<number>()
   while (reader.position < logical.length) {
     const start = reader.position
     const nodeType = reader.integer()
     if (nodeType === 1) {
       if (reader.integer(true) !== 0 || reader.position !== logical.length)
         throw new Error("Invalid XT termination record or trailing data")
+      const repository = new Repository({ header, entities })
       repository.preserveSource(source)
       return repository
     }
@@ -69,6 +72,7 @@ export function parseRepository(source: string): Repository {
     const EntityClass =
       entityConstructors[nodeType as keyof typeof entityConstructors]
     if (!EntityClass) {
+      const repository = new Repository({ header, entities })
       repository.preserveSource(
         source,
         new UnknownEntity(
@@ -86,6 +90,8 @@ export function parseRepository(source: string): Repository {
     const id = reader.integer()
     // Zero is the authoring sentinel in Repository.add, never a transmitted index.
     if (id <= 0) throw new Error("Entity IDs must be positive integers")
+    if (seenIds.has(id)) throw new Error(`Duplicate Parasolid entity ID ${id}`)
+    seenIds.add(id)
     const entity: Entity = new EntityClass({ id })
     if (entity instanceof IntegerArray) {
       entity.values = Array.from({ length: count ?? 0 }, () =>
@@ -96,7 +102,7 @@ export function parseRepository(source: string): Repository {
       for (const field of entity.getFields())
         setField(entity, field, reader.field(field))
     }
-    repository.add(entity)
+    entities.push(entity)
   }
   throw new Error("Truncated XT stream: missing termination record")
 }
@@ -173,8 +179,10 @@ class Reader {
       return null
     }
     const token = this.token(allowEnd)
-    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(token))
-      throw new Error(`Invalid XT number ${token}`)
+    const pattern = integer
+      ? /^[+-]?\d+$/
+      : /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+    if (!pattern.test(token)) throw new Error(`Invalid XT number ${token}`)
     const value = Number(token)
     if (!Number.isFinite(value) || (integer && !Number.isSafeInteger(value)))
       throw new Error(`Invalid XT number ${token}`)

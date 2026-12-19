@@ -72,8 +72,12 @@ export abstract class Entity {
 export function serializeFields(fields: readonly EntityField[]): string {
   return fields
     .map(({ kind, value }) => {
-      if (kind === "P")
-        return `${value === null ? 0 : (value as EntityReference).id} `
+      if (kind === "P") {
+        if (value === null) return "0 "
+        if (!(value instanceof EntityReference))
+          throw new Error("Expected EntityReference or null")
+        return `${value.id} `
+      }
       if (kind === "L") {
         if (typeof value !== "boolean") throw new Error("Expected XT logical")
         return value ? "T" : "F"
